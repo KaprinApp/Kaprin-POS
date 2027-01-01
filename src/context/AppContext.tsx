@@ -65,8 +65,12 @@ interface AppContextType {
   updateProduct: (id: string, product: Partial<Product>) => void;
   deleteProduct: (id: string) => void;
   addSaleRecord: (sale: Omit<SaleRecord, 'id'>) => void;
+  updateSaleRecord: (id: string, sale: Partial<SaleRecord>) => void;
+  deleteSaleRecord: (id: string) => void;
   addMultipleSaleRecords: (records: Omit<SaleRecord, 'id'>[]) => void;
   addPurchaseRecord: (purchase: Omit<PurchaseRecord, 'id'>, extraProductInfo?: Partial<Product>) => void;
+  updatePurchaseRecord: (id: string, purchase: Partial<PurchaseRecord>) => void;
+  deletePurchaseRecord: (id: string) => void;
   addIncomeRecord: (income: Omit<IncomeRecord, 'id'>) => void;
   addExpenseRecord: (expense: Omit<ExpenseRecord, 'id'>) => void;
   addCustomer: (cust: Omit<Customer, 'id'>) => void;
@@ -632,7 +636,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateProduct = (id: string, updated: Partial<Product>) => {
+    const oldProduct = products.find(p => p.id === id);
     setProducts(prev => prev.map(p => (p.id === id ? { ...p, ...updated } : p)));
+
+    if (!oldProduct) return;
+
+    const newBarcode = updated.barcode !== undefined ? updated.barcode : oldProduct.barcode;
+    const newName = updated.name !== undefined ? updated.name : oldProduct.name;
+    const newCategory = updated.category !== undefined ? updated.category : oldProduct.category;
+    const newUnit = updated.unit !== undefined ? updated.unit : oldProduct.unit;
+    const newSupplier = updated.supplier !== undefined ? updated.supplier : oldProduct.supplier;
+    const buyPriceChanged =
+      updated.buyPrice !== undefined && updated.buyPrice !== oldProduct.buyPrice;
+    const newBuyPrice = updated.buyPrice !== undefined ? updated.buyPrice : oldProduct.buyPrice;
+
+    // Sync related purchase records (metadata only; keep historical qty/buyPrice/totalAmount accurate)
+    setPurchases(prev =>
+      prev.map(pur => {
+        if (pur.barcode === oldProduct.barcode) {
+          return {
+            ...pur,
+            barcode: newBarcode,
+            itemName: newName,
+            category: newCategory,
+            unit: newUnit,
+            supplier: newSupplier || pur.supplier,
+          };
+        }
+        return pur;
+      })
+    );
+
+    // Sync related sales records and recalculate grossProfit if buyPrice changed
+    setSales(prev =>
+      prev.map(sale => {
+        if (sale.barcode === oldProduct.barcode) {
+          const recalculatedProfit = buyPriceChanged
+            ? Math.max(0, (sale.unitPrice - newBuyPrice) * sale.qty - sale.discount)
+            : sale.grossProfit;
+          return {
+            ...sale,
+            barcode: newBarcode,
+            itemName: newName,
+            category: newCategory,
+            unit: newUnit,
+            grossProfit: recalculatedProfit,
+          };
+        }
+        return sale;
+      })
+    );
   };
 
   const deleteProduct = (id: string) => {
@@ -706,17 +759,125 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const updateSaleRecord = (id: string, updated: Partial<SaleRecord>) => {
+    const oldSale = sales.find(s => s.id === id);
+    if (!oldSale) return;
+
+    const newBarcode = updated.barcode ?? oldSale.barcode;
+    const newQty = updated.qty !== undefined ? Math.max(0, updated.qty) : oldSale.qty;
+    const newUnitPrice =
+      updated.unitPrice !== undefined ? Math.max(0, updated.unitPrice) : oldSale.unitPrice;
+    const newDiscount =
+      updated.discount !== undefined ? Math.max(0, updated.discount) : oldSale.discount;
+    const newPaymentMethod = updated.paymentMethod ?? oldSale.paymentMethod;
+    const newCustomerId = updated.customerId !== undefined ? updated.customerId : oldSale.customerId;
+    const newTotalAmount = Math.max(0, newQty * newUnitPrice - newDiscount);
+
+    const matchedProd =
+      products.find(p => p.barcode === newBarcode) ||
+      products.find(p => p.barcode === oldSale.barcode);
+    const buyPrice = matchedProd ? matchedProd.buyPrice : 0;
+    const newGrossProfit =
+      updated.grossProfit !== undefined
+        ? updated.grossProfit
+        : Math.max(0, (newUnitPrice - buyPrice) * newQty - newDiscount);
+
+    const newSale: SaleRecord = {
+      ...oldSale,
+      ...updated,
+      barcode: newBarcode,
+      qty: newQty,
+      unitPrice: newUnitPrice,
+      discount: newDiscount,
+      totalAmount: newTotalAmount,
+      grossProfit: newGrossProfit,
+      paymentMethod: newPaymentMethod,
+      customerId: newCustomerId,
+    };
+
+    setSales(prev => prev.map(s => (s.id === id ? newSale : s)));
+
+    // Sync stock delta on products
+    if (oldSale.barcode === newSale.barcode) {
+      const qtyDelta = newSale.qty - oldSale.qty;
+      if (qtyDelta !== 0) {
+        setProducts(prev =>
+          prev.map(p =>
+            p.barcode === newSale.barcode
+              ? { ...p, stockQty: Math.max(0, p.stockQty - qtyDelta) }
+              : p
+          )
+        );
+      }
+    } else {
+      setProducts(prev =>
+        prev.map(p => {
+          if (p.barcode === oldSale.barcode) {
+            return { ...p, stockQty: p.stockQty + oldSale.qty };
+          }
+          if (p.barcode === newSale.barcode) {
+            return { ...p, stockQty: Math.max(0, p.stockQty - newSale.qty) };
+          }
+          return p;
+        })
+      );
+    }
+
+    // Sync customer credit balance
+    setCustomers(prev =>
+      prev.map(c => {
+        let nextBalance = c.creditBalance;
+        if (oldSale.paymentMethod === 'Credit' && oldSale.customerId === c.id) {
+          nextBalance = Math.max(0, nextBalance - oldSale.totalAmount);
+        }
+        if (newSale.paymentMethod === 'Credit' && newSale.customerId === c.id) {
+          nextBalance += newSale.totalAmount;
+        }
+        return nextBalance !== c.creditBalance ? { ...c, creditBalance: nextBalance } : c;
+      })
+    );
+  };
+
+  const deleteSaleRecord = (id: string) => {
+    const target = sales.find(s => s.id === id);
+    if (!target) return;
+
+    setSales(prev => prev.filter(s => s.id !== id));
+
+    // Restore stock quantity
+    setProducts(prev =>
+      prev.map(p =>
+        p.barcode === target.barcode
+          ? { ...p, stockQty: p.stockQty + target.qty }
+          : p
+      )
+    );
+
+    // Reverse customer credit balance if credit sale
+    if (target.paymentMethod === 'Credit' && target.customerId) {
+      setCustomers(prev =>
+        prev.map(c =>
+          c.id === target.customerId
+            ? { ...c, creditBalance: Math.max(0, c.creditBalance - target.totalAmount) }
+            : c
+        )
+      );
+    }
+  };
+
   const addPurchaseRecord = (
     purchase: Omit<PurchaseRecord, 'id'>,
     extraProductInfo?: Partial<Product>
   ) => {
+    const computedTotal = purchase.qty * purchase.buyPrice;
     const newPurchase: PurchaseRecord = {
       ...purchase,
+      totalAmount: purchase.totalAmount ?? computedTotal,
       id: 'pur-' + Date.now(),
     };
     setPurchases(prev => [newPurchase, ...prev]);
 
-    // Increase stock or create product if not exists
+    // Increase stock or create product if not exists (no wholesale auto-calculation)
     setProducts(prev => {
       const idx = prev.findIndex(p => p.barcode === purchase.barcode);
       if (idx !== -1) {
@@ -733,7 +894,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         return updated;
       } else {
-        // Create new product
         const newProduct: Product = {
           id: 'prod-' + Date.now(),
           barcode: purchase.barcode,
@@ -741,10 +901,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           category: purchase.category || 'SHIRT',
           unit: purchase.unit || 'ထည်',
           buyPrice: purchase.buyPrice,
-          retailPrice: extraProductInfo?.retailPrice || Math.round(purchase.buyPrice * 1.3),
-          wholesalePrice1: extraProductInfo?.wholesalePrice1 || Math.round(purchase.buyPrice * 1.2),
-          wholesalePrice2: extraProductInfo?.wholesalePrice2 || Math.round(purchase.buyPrice * 1.15),
-          wholesalePrice3: extraProductInfo?.wholesalePrice3 || Math.round(purchase.buyPrice * 1.1),
+          retailPrice: extraProductInfo?.retailPrice ?? 0,
+          wholesalePrice1: extraProductInfo?.wholesalePrice1 ?? 0,
+          wholesalePrice2: extraProductInfo?.wholesalePrice2 ?? 0,
+          wholesalePrice3: extraProductInfo?.wholesalePrice3 ?? 0,
           stockQty: purchase.qty,
           minStockLevel: extraProductInfo?.minStockLevel || 5,
           store: purchase.store,
@@ -754,6 +914,153 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return [newProduct, ...prev];
       }
     });
+
+    // Update supplier debt balance if purchased on Credit
+    if (newPurchase.paymentMethod === 'Credit' && newPurchase.supplier?.trim()) {
+      const targetName = newPurchase.supplier.trim().toLowerCase();
+      setSuppliers(prev =>
+        prev.map(s =>
+          s.name.trim().toLowerCase() === targetName
+            ? { ...s, debtBalance: s.debtBalance + newPurchase.totalAmount }
+            : s
+        )
+      );
+    }
+  };
+
+  const updatePurchaseRecord = (id: string, updated: Partial<PurchaseRecord>) => {
+    const oldPurchase = purchases.find(p => p.id === id);
+    if (!oldPurchase) return;
+
+    const newBarcode = updated.barcode !== undefined ? updated.barcode.trim() : oldPurchase.barcode;
+    const newItemName = updated.itemName !== undefined ? updated.itemName.trim() : oldPurchase.itemName;
+    const newCategory = updated.category !== undefined ? updated.category.trim() : oldPurchase.category;
+    const newUnit = updated.unit !== undefined ? updated.unit.trim() : oldPurchase.unit;
+    const newQty = updated.qty !== undefined ? Math.max(0, updated.qty) : oldPurchase.qty;
+    const newBuyPrice =
+      updated.buyPrice !== undefined ? Math.max(0, updated.buyPrice) : oldPurchase.buyPrice;
+    const newTotalAmount = newQty * newBuyPrice;
+    const newSupplier =
+      updated.supplier !== undefined ? updated.supplier.trim() : oldPurchase.supplier;
+    const newPaymentMethod = updated.paymentMethod ?? oldPurchase.paymentMethod;
+
+    const newPurchase: PurchaseRecord = {
+      ...oldPurchase,
+      ...updated,
+      barcode: newBarcode,
+      itemName: newItemName,
+      category: newCategory,
+      unit: newUnit,
+      qty: newQty,
+      buyPrice: newBuyPrice,
+      totalAmount: newTotalAmount,
+      supplier: newSupplier,
+      paymentMethod: newPaymentMethod,
+    };
+
+    setPurchases(prev => prev.map(p => (p.id === id ? newPurchase : p)));
+
+    // Sync stock and product info
+    setProducts(prev => {
+      if (oldPurchase.barcode === newPurchase.barcode) {
+        const qtyDelta = newPurchase.qty - oldPurchase.qty;
+        return prev.map(p => {
+          if (p.barcode === newPurchase.barcode) {
+            return {
+              ...p,
+              name: newPurchase.itemName || p.name,
+              category: newPurchase.category || p.category,
+              unit: newPurchase.unit || p.unit,
+              supplier: newPurchase.supplier || p.supplier,
+              buyPrice: newPurchase.buyPrice,
+              stockQty: Math.max(0, p.stockQty + qtyDelta),
+            };
+          }
+          return p;
+        });
+      } else {
+        return prev.map(p => {
+          if (p.barcode === oldPurchase.barcode) {
+            return { ...p, stockQty: Math.max(0, p.stockQty - oldPurchase.qty) };
+          }
+          if (p.barcode === newPurchase.barcode) {
+            return {
+              ...p,
+              name: newPurchase.itemName || p.name,
+              category: newPurchase.category || p.category,
+              unit: newPurchase.unit || p.unit,
+              supplier: newPurchase.supplier || p.supplier,
+              buyPrice: newPurchase.buyPrice,
+              stockQty: p.stockQty + newPurchase.qty,
+            };
+          }
+          return p;
+        });
+      }
+    });
+
+    // Recalculate grossProfit in sales if buyPrice changed
+    if (newPurchase.buyPrice !== oldPurchase.buyPrice) {
+      setSales(prev =>
+        prev.map(s => {
+          if (s.barcode === newPurchase.barcode) {
+            return {
+              ...s,
+              grossProfit: Math.max(
+                0,
+                (s.unitPrice - newPurchase.buyPrice) * s.qty - s.discount
+              ),
+            };
+          }
+          return s;
+        })
+      );
+    }
+
+    // Sync supplier debtBalance
+    const oldSupKey = (oldPurchase.supplier || '').trim().toLowerCase();
+    const newSupKey = (newPurchase.supplier || '').trim().toLowerCase();
+    setSuppliers(prev =>
+      prev.map(s => {
+        const key = s.name.trim().toLowerCase();
+        let nextDebt = s.debtBalance;
+        if (oldPurchase.paymentMethod === 'Credit' && key === oldSupKey) {
+          nextDebt = Math.max(0, nextDebt - oldPurchase.totalAmount);
+        }
+        if (newPurchase.paymentMethod === 'Credit' && key === newSupKey) {
+          nextDebt += newPurchase.totalAmount;
+        }
+        return nextDebt !== s.debtBalance ? { ...s, debtBalance: nextDebt } : s;
+      })
+    );
+  };
+
+  const deletePurchaseRecord = (id: string) => {
+    const target = purchases.find(p => p.id === id);
+    if (!target) return;
+
+    setPurchases(prev => prev.filter(p => p.id !== id));
+
+    // Deduct deleted purchase quantity from inventory stock
+    setProducts(prev =>
+      prev.map(p =>
+        p.barcode === target.barcode
+          ? { ...p, stockQty: Math.max(0, p.stockQty - target.qty) }
+          : p
+      )
+    );
+
+    // Reverse supplier debt balance if purchased on Credit
+    if (target.paymentMethod === 'Credit' && target.supplier?.trim()) {
+      const targetName = target.supplier.trim().toLowerCase();
+      setSuppliers(prev =>
+        prev.map(s =>
+          s.name.trim().toLowerCase() === targetName
+            ? { ...s, debtBalance: Math.max(0, s.debtBalance - target.totalAmount) }
+            : s
+        )
+      );
+    }
   };
 
   const addIncomeRecord = (income: Omit<IncomeRecord, 'id'>) => {
@@ -895,8 +1202,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateProduct,
         deleteProduct,
         addSaleRecord,
+        updateSaleRecord,
+        deleteSaleRecord,
         addMultipleSaleRecords,
         addPurchaseRecord,
+        updatePurchaseRecord,
+        deletePurchaseRecord,
         addIncomeRecord,
         addExpenseRecord,
         addCustomer,
@@ -938,4 +1249,3 @@ export const useApp = () => {
   }
   return context;
 };
-
