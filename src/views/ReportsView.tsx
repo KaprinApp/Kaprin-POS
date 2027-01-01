@@ -8,9 +8,12 @@ import {
   ChevronDown,
   Search,
   Filter,
+  Edit3,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ReportSubTab, SaleRecord, PurchaseRecord } from '../types';
+import { ReportSubTab, SaleRecord, PurchaseRecord, PaymentMethod, SaleType } from '../types';
 
 export const ReportsView: React.FC = () => {
   const {
@@ -25,6 +28,10 @@ export const ReportsView: React.FC = () => {
     selectedStore,
     setSelectedStore,
     setIsPrintSettingsOpen,
+    updateSaleRecord,
+    deleteSaleRecord,
+    updatePurchaseRecord,
+    deletePurchaseRecord,
   } = useApp();
 
   // Mode: 'sales' (အရောင်းစာရင်း) or 'purchase' (အဝယ်စာရင်း)
@@ -35,6 +42,107 @@ export const ReportsView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [fromDate, setFromDate] = useState<string>('8/14/2026');
   const [toDate, setToDate] = useState<string>('8/14/2026');
+
+  // Edit / Delete modal state for Sales & Purchases
+  const [purchaseToDelete, setPurchaseToDelete] = useState<PurchaseRecord | null>(null);
+  const [saleToDelete, setSaleToDelete] = useState<SaleRecord | null>(null);
+  const [editingPurchase, setEditingPurchase] = useState<PurchaseRecord | null>(null);
+  const [editingSale, setEditingSale] = useState<SaleRecord | null>(null);
+
+  const [purchaseEditForm, setPurchaseEditForm] = useState({
+    barcode: '',
+    itemName: '',
+    category: '',
+    unit: 'ထည်',
+    qty: 1,
+    buyPrice: 0,
+    supplier: '',
+    paymentMethod: 'Cash' as PaymentMethod,
+  });
+
+  const [saleEditForm, setSaleEditForm] = useState({
+    barcode: '',
+    itemName: '',
+    category: '',
+    unit: 'ထည်',
+    qty: 1,
+    unitPrice: 0,
+    discount: 0,
+    saleType: 'လက်လီ' as SaleType,
+    paymentMethod: 'Cash' as PaymentMethod,
+  });
+
+  const parseCleanNumber = (valStr: string): number => {
+    const cleaned = valStr.replace(/^0+(?=\d)/, '');
+    const parsed = parseFloat(cleaned);
+    return isNaN(parsed) ? 0 : parsed;
+  };
+
+  const openEditPurchase = (p: PurchaseRecord, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingPurchase(p);
+    setPurchaseEditForm({
+      barcode: p.barcode,
+      itemName: p.itemName,
+      category: p.category,
+      unit: p.unit,
+      qty: p.qty,
+      buyPrice: p.buyPrice,
+      supplier: p.supplier,
+      paymentMethod: p.paymentMethod,
+    });
+  };
+
+  const handleSavePurchaseEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPurchase || !purchaseEditForm.barcode.trim() || !purchaseEditForm.itemName.trim() || purchaseEditForm.qty <= 0) return;
+    updatePurchaseRecord(editingPurchase.id, {
+      barcode: purchaseEditForm.barcode.trim(),
+      itemName: purchaseEditForm.itemName.trim(),
+      category: purchaseEditForm.category.trim() || 'SHIRT',
+      unit: purchaseEditForm.unit.trim() || 'ထည်',
+      qty: purchaseEditForm.qty,
+      buyPrice: purchaseEditForm.buyPrice,
+      totalAmount: purchaseEditForm.qty * purchaseEditForm.buyPrice,
+      supplier: purchaseEditForm.supplier.trim() || 'Royal Supply',
+      paymentMethod: purchaseEditForm.paymentMethod,
+    });
+    setEditingPurchase(null);
+  };
+
+  const openEditSale = (s: SaleRecord, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingSale(s);
+    setSaleEditForm({
+      barcode: s.barcode,
+      itemName: s.itemName,
+      category: s.category,
+      unit: s.unit,
+      qty: s.qty,
+      unitPrice: s.unitPrice,
+      discount: s.discount,
+      saleType: s.saleType,
+      paymentMethod: s.paymentMethod,
+    });
+  };
+
+  const handleSaveSaleEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSale || !saleEditForm.barcode.trim() || !saleEditForm.itemName.trim() || saleEditForm.qty <= 0) return;
+    updateSaleRecord(editingSale.id, {
+      barcode: saleEditForm.barcode.trim(),
+      itemName: saleEditForm.itemName.trim(),
+      category: saleEditForm.category.trim() || 'SHIRT',
+      unit: saleEditForm.unit.trim() || 'ထည်',
+      qty: saleEditForm.qty,
+      unitPrice: saleEditForm.unitPrice,
+      discount: saleEditForm.discount,
+      totalAmount: Math.max(0, saleEditForm.qty * saleEditForm.unitPrice - saleEditForm.discount),
+      saleType: saleEditForm.saleType,
+      paymentMethod: saleEditForm.paymentMethod,
+    });
+    setEditingSale(null);
+  };
 
   // Filtered sales
   const filteredSales = useMemo(() => {
@@ -328,7 +436,8 @@ export const ReportsView: React.FC = () => {
                   <th className="py-2.5 px-3 w-16 text-center border-r border-gray-400/40">Discount</th>
                   <th className="py-2.5 px-3 w-24 text-right border-r border-gray-400/40">ကျသင့်ငွေ</th>
                   <th className="py-2.5 px-3 w-24 text-right border-r border-gray-400/40">အကြမ်းအမြတ်</th>
-                  <th className="py-2.5 px-3 w-24 text-center">Sale Type</th>
+                  <th className="py-2.5 px-3 w-24 text-center border-r border-gray-400/40">Sale Type</th>
+                  <th className="py-2.5 px-3 w-20 text-center print:hidden">လုပ်ဆောင်ချက်</th>
                 </tr>
               </thead>
               <tbody>
@@ -360,6 +469,29 @@ export const ReportsView: React.FC = () => {
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-gray-900">{item.totalAmount.toLocaleString()}</td>
                       <td className="py-2.5 px-3 text-right font-mono text-gray-800">{item.grossProfit.toLocaleString()}</td>
                       <td className="py-2.5 px-3 text-center font-medium text-gray-800">{item.saleType}</td>
+                      <td className="py-2 px-2 text-center print:hidden">
+                        <div className="flex items-center justify-center space-x-1">
+                          <button
+                            type="button"
+                            onClick={(e) => openEditSale(item, e)}
+                            className="p-1 text-blue-600 hover:bg-blue-100 rounded cursor-pointer"
+                            title="ပြင်ဆင်မည်"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSaleToDelete(item);
+                            }}
+                            className="p-1 text-red-600 hover:bg-red-100 rounded cursor-pointer"
+                            title="ဖျက်မည်"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -375,6 +507,7 @@ export const ReportsView: React.FC = () => {
                   <td className="py-2.5 px-3 text-right font-mono text-black">{totalSalesAmount.toLocaleString()}</td>
                   <td className="py-2.5 px-3 text-right font-mono text-black">{totalGrossProfit.toLocaleString()}</td>
                   <td className="py-2.5 px-3"></td>
+                  <td className="py-2.5 px-3 print:hidden"></td>
                 </tr>
               </tbody>
             </table>
@@ -398,7 +531,8 @@ export const ReportsView: React.FC = () => {
                   <th className="py-2.5 px-3 w-24 text-right border-r border-gray-400/40">ဝယ်ဈေးနှုန်း</th>
                   <th className="py-2.5 px-3 w-28 text-right border-r border-gray-400/40">ကျသင့်ငွေ</th>
                   <th className="py-2.5 px-3 w-28 text-center border-r border-gray-400/40">ဆိုင်/ဆိုင်ခွဲ</th>
-                  <th className="py-2.5 px-3 w-32 text-center">ကုန်သွင်းသူ</th>
+                  <th className="py-2.5 px-3 w-32 text-center border-r border-gray-400/40">ကုန်သွင်းသူ</th>
+                  <th className="py-2.5 px-3 w-20 text-center print:hidden">လုပ်ဆောင်ချက်</th>
                 </tr>
               </thead>
               <tbody>
@@ -429,6 +563,29 @@ export const ReportsView: React.FC = () => {
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-gray-900">{item.totalAmount.toLocaleString()}</td>
                       <td className="py-2.5 px-3 text-center text-gray-700">{item.store}</td>
                       <td className="py-2.5 px-3 text-center text-gray-800 font-medium">{item.supplier}</td>
+                      <td className="py-2 px-2 text-center print:hidden">
+                        <div className="flex items-center justify-center space-x-1">
+                          <button
+                            type="button"
+                            onClick={(e) => openEditPurchase(item, e)}
+                            className="p-1 text-blue-600 hover:bg-blue-100 rounded cursor-pointer"
+                            title="ပြင်ဆင်မည်"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPurchaseToDelete(item);
+                            }}
+                            className="p-1 text-red-600 hover:bg-red-100 rounded cursor-pointer"
+                            title="ဖျက်မည်"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -442,6 +599,7 @@ export const ReportsView: React.FC = () => {
                   <td className="py-2.5 px-3 text-right">-</td>
                   <td className="py-2.5 px-3 text-right font-mono text-black">{totalPurchasesAmount.toLocaleString()}</td>
                   <td className="py-2.5 px-3" colSpan={2}></td>
+                  <td className="py-2.5 px-3 print:hidden"></td>
                 </tr>
               </tbody>
             </table>
@@ -714,6 +872,239 @@ export const ReportsView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Delete Purchase Confirmation Modal */}
+      {purchaseToDelete && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-2xl border border-gray-200 space-y-4">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-full bg-red-100 text-red-600 flex items-center justify-center">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-gray-900">အဝယ်စာရင်း ဖျက်ရန် အတည်ပြုပါ</h3>
+                  <p className="text-[11px] text-gray-500 font-mono">{purchaseToDelete.voucherNo}</p>
+                </div>
+              </div>
+              <button onClick={() => setPurchaseToDelete(null)} className="text-gray-400 hover:text-gray-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-gray-50 rounded-lg p-3 border border-gray-200 text-xs space-y-1">
+              <div className="flex justify-between"><span className="text-gray-500">ပစ္စည်း:</span><span className="font-bold">{purchaseToDelete.itemName}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">အရေအတွက်:</span><span className="font-mono font-bold">{purchaseToDelete.qty} {purchaseToDelete.unit}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">ကျသင့်ငွေ:</span><span className="font-mono font-bold text-[#ff6600]">{purchaseToDelete.totalAmount.toLocaleString()} Ks</span></div>
+            </div>
+            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+              ဤစာရင်းကို ဖျက်ပါက ကုန်ပစ္စည်းလက်ကျန်၊ ကုန်သွင်းသူ အကြွေးနှင့် အစီရင်ခံစာ စုစုပေါင်းများ အလိုအလျောက် ပြန်လည်တွက်ချက်ပေးပါမည်။
+            </p>
+            <div className="flex justify-end space-x-2">
+              <button onClick={() => setPurchaseToDelete(null)} className="px-4 py-2 text-xs font-semibold bg-gray-100 hover:bg-gray-200 rounded-lg cursor-pointer">မဖျက်တော့ပါ</button>
+              <button
+                onClick={() => {
+                  deletePurchaseRecord(purchaseToDelete.id);
+                  setPurchaseToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer"
+              >
+                အတည်ပြု ဖျက်မည်
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Sale Confirmation Modal */}
+      {saleToDelete && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-2xl border border-gray-200 space-y-4">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-full bg-red-100 text-red-600 flex items-center justify-center">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-gray-900">အရောင်းစာရင်း ဖျက်ရန် အတည်ပြုပါ</h3>
+                  <p className="text-[11px] text-gray-500 font-mono">{saleToDelete.voucherNo}</p>
+                </div>
+              </div>
+              <button onClick={() => setSaleToDelete(null)} className="text-gray-400 hover:text-gray-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-gray-50 rounded-lg p-3 border border-gray-200 text-xs space-y-1">
+              <div className="flex justify-between"><span className="text-gray-500">ပစ္စည်း:</span><span className="font-bold">{saleToDelete.itemName}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">အရေအတွက်:</span><span className="font-mono font-bold">{saleToDelete.qty} {saleToDelete.unit}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">ကျသင့်ငွေ:</span><span className="font-mono font-bold text-[#ff6600]">{saleToDelete.totalAmount.toLocaleString()} Ks</span></div>
+            </div>
+            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+              ဤစာရင်းကို ဖျက်ပါက ကုန်ပစ္စည်းလက်ကျန် ပြန်တိုးပေးပြီး ဖောက်သည်အကြွေးနှင့် အစီရင်ခံစာ စုစုပေါင်းများကို အလိုအလျောက် ပြန်ညှိပေးပါမည်။
+            </p>
+            <div className="flex justify-end space-x-2">
+              <button onClick={() => setSaleToDelete(null)} className="px-4 py-2 text-xs font-semibold bg-gray-100 hover:bg-gray-200 rounded-lg cursor-pointer">မဖျက်တော့ပါ</button>
+              <button
+                onClick={() => {
+                  deleteSaleRecord(saleToDelete.id);
+                  setSaleToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer"
+              >
+                အတည်ပြု ဖျက်မည်
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Purchase Modal */}
+      {editingPurchase && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-xl max-w-lg w-full p-5 shadow-2xl border border-gray-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-3 mb-4">
+              <div>
+                <h3 className="font-bold text-sm text-gray-900">အဝယ်စာရင်း ပြင်ဆင်ရန်</h3>
+                <p className="text-[11px] text-gray-500 font-mono">{editingPurchase.voucherNo}</p>
+              </div>
+              <button onClick={() => setEditingPurchase(null)} className="text-gray-400 hover:text-gray-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSavePurchaseEdit} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Barcode:</label>
+                  <input type="text" required value={purchaseEditForm.barcode} onChange={(e) => setPurchaseEditForm({ ...purchaseEditForm, barcode: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 font-mono font-bold focus:outline-none focus:border-[#ff6600]" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">အမျိုးအစား:</label>
+                  <input type="text" required value={purchaseEditForm.category} onChange={(e) => setPurchaseEditForm({ ...purchaseEditForm, category: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#ff6600]" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">ပစ္စည်းအမည်:</label>
+                <input type="text" required value={purchaseEditForm.itemName} onChange={(e) => setPurchaseEditForm({ ...purchaseEditForm, itemName: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#ff6600]" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">အရေအတွက်:</label>
+                  <input type="number" required min="1" value={purchaseEditForm.qty === 0 ? '' : purchaseEditForm.qty} onChange={(e) => setPurchaseEditForm({ ...purchaseEditForm, qty: parseCleanNumber(e.target.value) })} className="w-full border border-gray-300 rounded-lg p-2 font-mono font-bold focus:outline-none focus:border-[#ff6600]" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">ယူနစ်:</label>
+                  <input type="text" required value={purchaseEditForm.unit} onChange={(e) => setPurchaseEditForm({ ...purchaseEditForm, unit: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#ff6600]" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">ဝယ်ဈေး:</label>
+                  <input type="number" required min="0" value={purchaseEditForm.buyPrice === 0 ? '' : purchaseEditForm.buyPrice} onChange={(e) => setPurchaseEditForm({ ...purchaseEditForm, buyPrice: parseCleanNumber(e.target.value) })} className="w-full border border-gray-300 rounded-lg p-2 font-mono font-bold focus:outline-none focus:border-[#ff6600]" />
+                </div>
+              </div>
+              <div className="bg-orange-50 border border-orange-200 rounded-lg p-2.5 flex items-center justify-between">
+                <span className="font-semibold text-gray-700">ပြန်တွက်ချက်ထားသော ကျသင့်ငွေ:</span>
+                <span className="font-mono font-black text-sm text-[#ff6600]">{(purchaseEditForm.qty * purchaseEditForm.buyPrice).toLocaleString()} Ks</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">ကုန်သွင်းသူ:</label>
+                  <input type="text" required value={purchaseEditForm.supplier} onChange={(e) => setPurchaseEditForm({ ...purchaseEditForm, supplier: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#ff6600]" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">ငွေပေးချေမှု:</label>
+                  <select value={purchaseEditForm.paymentMethod} onChange={(e) => setPurchaseEditForm({ ...purchaseEditForm, paymentMethod: e.target.value as PaymentMethod })} className="w-full border border-gray-300 rounded-lg p-2 bg-white focus:outline-none focus:border-[#ff6600]">
+                    <option value="Cash">Cash</option>
+                    <option value="Bank">Bank</option>
+                    <option value="Credit">Credit</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end space-x-2 pt-3 border-t">
+                <button type="button" onClick={() => setEditingPurchase(null)} className="px-4 py-2 text-xs font-semibold bg-gray-100 hover:bg-gray-200 rounded-lg cursor-pointer">ပယ်ဖျက်မည်</button>
+                <button type="submit" className="px-4 py-2 text-xs font-bold text-white bg-[#ff6600] hover:bg-[#e65c00] rounded-lg cursor-pointer">သိမ်းဆည်းမည်</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Sale Modal */}
+      {editingSale && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-xl max-w-lg w-full p-5 shadow-2xl border border-gray-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-3 mb-4">
+              <div>
+                <h3 className="font-bold text-sm text-gray-900">အရောင်းစာရင်း ပြင်ဆင်ရန်</h3>
+                <p className="text-[11px] text-gray-500 font-mono">{editingSale.voucherNo}</p>
+              </div>
+              <button onClick={() => setEditingSale(null)} className="text-gray-400 hover:text-gray-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveSaleEdit} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Barcode:</label>
+                  <input type="text" required value={saleEditForm.barcode} onChange={(e) => setSaleEditForm({ ...saleEditForm, barcode: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 font-mono font-bold focus:outline-none focus:border-[#ff6600]" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">အမျိုးအစား:</label>
+                  <input type="text" required value={saleEditForm.category} onChange={(e) => setSaleEditForm({ ...saleEditForm, category: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#ff6600]" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">ပစ္စည်းအမည်:</label>
+                <input type="text" required value={saleEditForm.itemName} onChange={(e) => setSaleEditForm({ ...saleEditForm, itemName: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#ff6600]" />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">အရေအတွက်:</label>
+                  <input type="number" required min="1" value={saleEditForm.qty === 0 ? '' : saleEditForm.qty} onChange={(e) => setSaleEditForm({ ...saleEditForm, qty: parseCleanNumber(e.target.value) })} className="w-full border border-gray-300 rounded-lg p-2 font-mono font-bold focus:outline-none focus:border-[#ff6600]" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">ယူနစ်:</label>
+                  <input type="text" required value={saleEditForm.unit} onChange={(e) => setSaleEditForm({ ...saleEditForm, unit: e.target.value })} className="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#ff6600]" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">ရောင်းဈေး:</label>
+                  <input type="number" required min="0" value={saleEditForm.unitPrice === 0 ? '' : saleEditForm.unitPrice} onChange={(e) => setSaleEditForm({ ...saleEditForm, unitPrice: parseCleanNumber(e.target.value) })} className="w-full border border-gray-300 rounded-lg p-2 font-mono font-bold focus:outline-none focus:border-[#ff6600]" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Discount:</label>
+                  <input type="number" min="0" value={saleEditForm.discount === 0 ? '' : saleEditForm.discount} onChange={(e) => setSaleEditForm({ ...saleEditForm, discount: parseCleanNumber(e.target.value) })} className="w-full border border-gray-300 rounded-lg p-2 font-mono focus:outline-none focus:border-[#ff6600]" />
+                </div>
+              </div>
+              <div className="bg-orange-50 border border-orange-200 rounded-lg p-2.5 flex items-center justify-between">
+                <span className="font-semibold text-gray-700">ပြန်တွက်ချက်ထားသော ကျသင့်ငွေ:</span>
+                <span className="font-mono font-black text-sm text-[#ff6600]">{Math.max(0, saleEditForm.qty * saleEditForm.unitPrice - saleEditForm.discount).toLocaleString()} Ks</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Sale Type:</label>
+                  <select value={saleEditForm.saleType} onChange={(e) => setSaleEditForm({ ...saleEditForm, saleType: e.target.value as SaleType })} className="w-full border border-gray-300 rounded-lg p-2 bg-white focus:outline-none focus:border-[#ff6600]">
+                    <option value="လက်လီ">လက်လီ</option>
+                    <option value="လက်ကား (၅ ထည်)">လက်ကား (၅ ထည်)</option>
+                    <option value="လက်ကား (၁၀ ထည်)">လက်ကား (၁၀ ထည်)</option>
+                    <option value="လက်ကား (၂၀ ထည်)">လက်ကား (၂၀ ထည်)</option>
+                    <option value="လက်ကား ၁">လက်ကား ၁</option>
+                    <option value="လက်ကား ၂">လက်ကား ၂</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">ငွေပေးချေမှု:</label>
+                  <select value={saleEditForm.paymentMethod} onChange={(e) => setSaleEditForm({ ...saleEditForm, paymentMethod: e.target.value as PaymentMethod })} className="w-full border border-gray-300 rounded-lg p-2 bg-white focus:outline-none focus:border-[#ff6600]">
+                    <option value="Cash">Cash</option>
+                    <option value="Bank">Bank</option>
+                    <option value="Credit">Credit</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end space-x-2 pt-3 border-t">
+                <button type="button" onClick={() => setEditingSale(null)} className="px-4 py-2 text-xs font-semibold bg-gray-100 hover:bg-gray-200 rounded-lg cursor-pointer">ပယ်ဖျက်မည်</button>
+                <button type="submit" className="px-4 py-2 text-xs font-bold text-white bg-[#ff6600] hover:bg-[#e65c00] rounded-lg cursor-pointer">သိမ်းဆည်းမည်</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -26,14 +26,22 @@ import {
   Receipt,
   Sparkles,
   Package,
+  Bot,
+  PanelRightOpen,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Product, CartItem, SaleType, PaymentMethod } from '../types';
 import { ReceiptModal } from '../components/ReceiptModal';
+import {
+  PosAiAssistantPanel,
+  PosCartAction,
+  PosPendingConfirmation,
+} from '../components/PosAiAssistantPanel';
 
 export const SalesPOSView: React.FC = () => {
   const {
     products,
+    sales,
     customers,
     activeStaff,
     selectedStore,
@@ -52,7 +60,9 @@ export const SalesPOSView: React.FC = () => {
   const [saveNewCustomerPrompt, setSaveNewCustomerPrompt] = useState<boolean>(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
-  const [mobileTab, setMobileTab] = useState<'catalog' | 'cart'>('catalog');
+  const [mobileTab, setMobileTab] = useState<'catalog' | 'cart' | 'ai'>('catalog');
+  const [desktopRightTab, setDesktopRightTab] = useState<'cart' | 'ai'>('cart');
+  const [aiPanelOpen, setAiPanelOpen] = useState(true);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
 
@@ -75,6 +85,49 @@ export const SalesPOSView: React.FC = () => {
   useEffect(() => {
     barcodeInputRef.current?.focus();
   }, []);
+
+  // Keep cart items synchronized whenever products are edited or deleted
+  useEffect(() => {
+    setCart((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next: CartItem[] = [];
+
+      for (const item of prev) {
+        const latest = products.find((p) => p.id === item.product.id);
+        if (!latest) {
+          changed = true;
+          continue;
+        }
+        let unitPrice = latest.retailPrice;
+        if (item.selectedPriceType === 'လက်ကား (၅ ထည်)' || item.selectedPriceType === 'လက်ကား ၁') {
+          unitPrice = latest.wholesalePrice1;
+        } else if (item.selectedPriceType === 'လက်ကား (၁၀ ထည်)' || item.selectedPriceType === 'လက်ကား ၂') {
+          unitPrice = latest.wholesalePrice2;
+        } else if (item.selectedPriceType === 'လက်ကား (၂၀ ထည်)') {
+          unitPrice = latest.wholesalePrice3 || 0;
+        }
+        const total = Math.max(0, item.qty * unitPrice - item.discount);
+        if (
+          latest !== item.product ||
+          unitPrice !== item.unitPrice ||
+          total !== item.total
+        ) {
+          changed = true;
+          next.push({
+            ...item,
+            product: latest,
+            unitPrice,
+            total,
+          });
+        } else {
+          next.push(item);
+        }
+      }
+
+      return changed ? next : prev;
+    });
+  }, [products]);
 
   const categories = ['All', 'SHIRT', 'Tshirt', 'card', 'PANTS', 'ACCESSORIES'];
 
@@ -106,7 +159,12 @@ export const SalesPOSView: React.FC = () => {
     let unitPrice = product.retailPrice;
     if (priceType === 'လက်ကား (၅ ထည်)' || priceType === 'လက်ကား ၁') unitPrice = product.wholesalePrice1;
     if (priceType === 'လက်ကား (၁၀ ထည်)' || priceType === 'လက်ကား ၂') unitPrice = product.wholesalePrice2;
-    if (priceType === 'လက်ကား (၂၀ ထည်)') unitPrice = product.wholesalePrice3 || Math.round(product.wholesalePrice2 * 0.95);
+    if (priceType === 'လက်ကား (၂၀ ထည်)') unitPrice = product.wholesalePrice3 || 0;
+
+    if (priceType !== 'လက်လီ' && (!unitPrice || unitPrice <= 0)) {
+      showToast(`"${product.name}" အတွက် ${priceType} ဈေးနှုန်း မသတ်မှတ်ရသေးပါ။ ပြင်ဆင်ခြင်း (Inventory) တွင် ကိုယ်တိုင်ထည့်ပါ`);
+      return;
+    }
 
     setCart((prev) => {
       const existingIdx = prev.findIndex(
@@ -208,19 +266,27 @@ export const SalesPOSView: React.FC = () => {
   };
 
   const updatePriceType = (idx: number, type: SaleType) => {
+    const targetItem = cart[idx];
+    if (!targetItem) return;
+    const prod = targetItem.product;
+    let price = prod.retailPrice;
+    if (type === 'လက်ကား (၅ ထည်)' || type === 'လက်ကား ၁') price = prod.wholesalePrice1;
+    if (type === 'လက်ကား (၁၀ ထည်)' || type === 'လက်ကား ၂') price = prod.wholesalePrice2;
+    if (type === 'လက်ကား (၂၀ ထည်)') price = prod.wholesalePrice3 || 0;
+
+    if (type !== 'လက်လီ' && (!price || price <= 0)) {
+      showToast(`"${prod.name}" အတွက် ${type} ဈေးနှုန်း မသတ်မှတ်ရသေးပါ။ ပြင်ဆင်ခြင်း (Inventory) တွင် ကိုယ်တိုင်ထည့်ပါ`);
+      return;
+    }
+
     setCart((prev) => {
       const updated = [...prev];
-      const prod = updated[idx].product;
-      let price = prod.retailPrice;
-      if (type === 'လက်ကား (၅ ထည်)' || type === 'လက်ကား ၁') price = prod.wholesalePrice1;
-      if (type === 'လက်ကား (၁၀ ထည်)' || type === 'လက်ကား ၂') price = prod.wholesalePrice2;
-      if (type === 'လက်ကား (၂၀ ထည်)') price = prod.wholesalePrice3 || Math.round(prod.wholesalePrice2 * 0.95);
-
+      if (!updated[idx]) return prev;
       updated[idx] = {
         ...updated[idx],
         selectedPriceType: type,
         unitPrice: price,
-        total: updated[idx].qty * price - updated[idx].discount,
+        total: Math.max(0, updated[idx].qty * price - updated[idx].discount),
       };
       return updated;
     });
@@ -390,6 +456,106 @@ export const SalesPOSView: React.FC = () => {
     executeCustomSale(cart, paymentMethod, cashTendered);
   };
 
+  const handleApplyAiCartActions = (actions: PosCartAction[]) => {
+    if (!actions || actions.length === 0) return;
+
+    setCart((prev) => {
+      const next = [...prev];
+
+      for (const action of actions) {
+        if (action.type === 'add_to_cart') {
+          const product = products.find((p) => p.id === action.productId);
+          if (!product) continue;
+
+          const priceType: SaleType = (action.priceType as SaleType) || 'လက်လီ';
+          let unitPrice = product.retailPrice;
+          if (priceType === 'လက်ကား (၅ ထည်)' || priceType === 'လက်ကား ၁') {
+            unitPrice = product.wholesalePrice1;
+          } else if (priceType === 'လက်ကား (၁၀ ထည်)' || priceType === 'လက်ကား ၂') {
+            unitPrice = product.wholesalePrice2;
+          } else if (priceType === 'လက်ကား (၂၀ ထည်)') {
+            unitPrice = product.wholesalePrice3 || 0;
+          }
+
+          if (priceType !== 'လက်လီ' && (!unitPrice || unitPrice <= 0)) {
+            continue;
+          }
+
+          const existingIdx = next.findIndex(
+            (item) => item.product.id === product.id && item.selectedPriceType === priceType
+          );
+
+          if (existingIdx !== -1) {
+            const newQty = next[existingIdx].qty + action.quantity;
+            next[existingIdx] = {
+              ...next[existingIdx],
+              qty: newQty,
+              total: Math.max(0, newQty * next[existingIdx].unitPrice - next[existingIdx].discount),
+            };
+          } else {
+            next.push({
+              product,
+              qty: action.quantity,
+              selectedPriceType: priceType,
+              unitPrice,
+              discount: 0,
+              total: Math.max(0, action.quantity * unitPrice),
+            });
+          }
+        } else if (action.type === 'remove_from_cart') {
+          const idx = next.findIndex(
+            (item) =>
+              item.product.id === action.productId &&
+              (!action.priceType || item.selectedPriceType === action.priceType)
+          );
+          const fallbackIdx =
+            idx !== -1 ? idx : next.findIndex((item) => item.product.id === action.productId);
+
+          if (fallbackIdx !== -1) {
+            const target = next[fallbackIdx];
+            const remainingQty = target.qty - action.quantity;
+            if (remainingQty <= 0) {
+              next.splice(fallbackIdx, 1);
+            } else {
+              next[fallbackIdx] = {
+                ...target,
+                qty: remainingQty,
+                total: Math.max(0, remainingQty * target.unitPrice - target.discount),
+              };
+            }
+          }
+        }
+      }
+
+      return next;
+    });
+
+    const lastAction = actions[actions.length - 1];
+    if (lastAction.type === 'add_to_cart') {
+      showToast(`AI Assistant: "${lastAction.productName}" (${lastAction.quantity}) Cart ထဲထည့်ပြီးပါပြီ`);
+    } else if (lastAction.type === 'remove_from_cart') {
+      showToast(`AI Assistant: "${lastAction.productName}" ကို Cart မှ ဖယ်ရှားပြီးပါပြီ`);
+    }
+  };
+
+  const handleConfirmAiAction = (confirmation: PosPendingConfirmation) => {
+    if (confirmation.action === 'clear_cart') {
+      setCart([]);
+      showToast('AI Assistant: ခြင်းတောင်း ရှင်းလင်းပြီးပါပြီ');
+    } else if (confirmation.action === 'complete_checkout') {
+      if (cart.length === 0) {
+        showToast('ခြင်းတောင်းထဲတွင် ပစ္စည်းမရှိပါ');
+        return;
+      }
+      const method: PaymentMethod = confirmation.paymentMethod || 'Cash';
+      const tendered =
+        method === 'Cash'
+          ? confirmation.cashTenderedMMK ?? totalCartAmount
+          : totalCartAmount;
+      executeCustomSale(cart, method, tendered);
+    }
+  };
+
   // Keyboard shortcut (F9 or Ctrl+Enter to sell)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -429,40 +595,46 @@ export const SalesPOSView: React.FC = () => {
       )}
 
       {/* Mobile Top View Switcher */}
-      <div className="md:hidden flex items-center bg-white border-b border-gray-200 p-2 shrink-0 justify-around z-10 shadow-xs">
+      <div className="md:hidden flex items-center bg-white border-b border-gray-200 p-2 gap-1.5 shrink-0 justify-around z-10 shadow-xs">
         <button
           onClick={() => setMobileTab('catalog')}
-          className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
+          className={`flex-1 py-2 px-2 text-xs font-bold rounded-lg flex items-center justify-center space-x-1 transition-all cursor-pointer whitespace-nowrap ${
             mobileTab === 'catalog'
               ? 'bg-[#ff6600] text-white shadow-xs'
               : 'text-gray-700 bg-gray-100 hover:bg-gray-200'
           }`}
         >
-          <Layers className="w-4 h-4" />
-          <span>ပစ္စည်းများ (Catalog)</span>
+          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <span>ပစ္စည်းများ</span>
         </button>
         <button
           onClick={() => setMobileTab('cart')}
-          className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg flex items-center justify-center space-x-1.5 transition-all ml-2 cursor-pointer relative ${
+          className={`flex-1 py-2 px-2 text-xs font-bold rounded-lg flex items-center justify-center space-x-1 transition-all cursor-pointer whitespace-nowrap ${
             mobileTab === 'cart'
               ? 'bg-[#ff6600] text-white shadow-xs'
               : 'text-gray-700 bg-gray-100 hover:bg-gray-200'
           }`}
         >
-          <ShoppingCart className="w-4 h-4" />
-          <span>ခြင်းတောင်း ({cart.length})</span>
-          {cart.length > 0 && (
-            <span className="bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded-full font-mono ml-1 font-bold">
-              {totalCartAmount.toLocaleString()} Ks
-            </span>
-          )}
+          <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+          <span>ခြင်း ({cart.length})</span>
+        </button>
+        <button
+          onClick={() => setMobileTab('ai')}
+          className={`flex-1 py-2 px-2 text-xs font-bold rounded-lg flex items-center justify-center space-x-1 transition-all cursor-pointer whitespace-nowrap ${
+            mobileTab === 'ai'
+              ? 'bg-gray-900 text-white shadow-xs'
+              : 'text-gray-700 bg-gray-100 hover:bg-gray-200'
+          }`}
+        >
+          <Bot className="w-3.5 h-3.5 shrink-0" />
+          <span>AI Assistant</span>
         </button>
       </div>
 
       {/* Left Area: Product Selector & Barcode Scanner */}
       <div
-        className={`flex-1 flex flex-col border-r border-gray-300 p-2.5 md:p-3 overflow-hidden ${
-          mobileTab === 'cart' ? 'hidden md:flex' : 'flex'
+        className={`flex-1 min-w-0 flex-col border-r border-gray-300 p-2.5 md:p-3 overflow-hidden ${
+          mobileTab !== 'catalog' ? 'hidden md:flex' : 'flex'
         }`}
       >
         {/* Barcode & Search Controls */}
@@ -548,7 +720,7 @@ export const SalesPOSView: React.FC = () => {
               </p>
               <button
                 type="button"
-                onClick={() => setCurrentTab('inventory')}
+                onClick={() => setCurrentTab('edit')}
                 className="px-4 py-2 bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs rounded-xl shadow-xs flex items-center space-x-1.5 cursor-pointer transition-all active:scale-95"
               >
                 <Plus className="w-4 h-4" />
@@ -556,7 +728,7 @@ export const SalesPOSView: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5">
               {filteredProducts.map((prod) => {
                 const inCartQty = getCartItemQty(prod.id);
                 return (
@@ -625,17 +797,23 @@ export const SalesPOSView: React.FC = () => {
 
                         <div className="flex items-center justify-between text-[10px] text-blue-700 bg-blue-50/70 px-1.5 py-0.5 rounded">
                           <span>လက်ကား ၅ထည်:</span>
-                          <span className="font-mono font-bold">{prod.wholesalePrice1.toLocaleString()} Ks</span>
+                          <span className="font-mono font-bold">
+                            {prod.wholesalePrice1 > 0 ? `${prod.wholesalePrice1.toLocaleString()} Ks` : '-'}
+                          </span>
                         </div>
 
                         <div className="flex items-center justify-between text-[10px] text-purple-700 bg-purple-50/70 px-1.5 py-0.5 rounded">
                           <span>လက်ကား ၁၀ထည်:</span>
-                          <span className="font-mono font-bold">{prod.wholesalePrice2.toLocaleString()} Ks</span>
+                          <span className="font-mono font-bold">
+                            {prod.wholesalePrice2 > 0 ? `${prod.wholesalePrice2.toLocaleString()} Ks` : '-'}
+                          </span>
                         </div>
 
                         <div className="flex items-center justify-between text-[10px] text-emerald-700 bg-emerald-50/70 px-1.5 py-0.5 rounded">
                           <span>လက်ကား ၂၀ထည်:</span>
-                          <span className="font-mono font-bold">{(prod.wholesalePrice3 || Math.round(prod.wholesalePrice2 * 0.95)).toLocaleString()} Ks</span>
+                          <span className="font-mono font-bold">
+                            {(prod.wholesalePrice3 || 0) > 0 ? `${(prod.wholesalePrice3 || 0).toLocaleString()} Ks` : '-'}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -728,9 +906,9 @@ export const SalesPOSView: React.FC = () => {
 
       {/* Right Area: Checkout Cart & Voucher Slip */}
       <div
-        className={`w-full md:w-96 lg:w-[420px] bg-white flex flex-col h-full shadow-xl shrink-0 ${
-          mobileTab === 'catalog' ? 'hidden md:flex' : 'flex'
-        }`}
+        className={`w-full md:w-96 lg:w-[350px] xl:w-[375px] bg-white flex-col h-full shadow-xl shrink-0 ${
+          mobileTab === 'cart' ? 'flex' : 'hidden'
+        } ${desktopRightTab === 'cart' ? 'md:flex' : 'md:hidden'} lg:flex`}
       >
         {/* Cart Header */}
         <div className="p-2.5 md:p-3 bg-gray-100 border-b border-gray-300 flex items-center justify-between shrink-0">
@@ -749,6 +927,14 @@ export const SalesPOSView: React.FC = () => {
           </div>
 
           <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => setDesktopRightTab('ai')}
+              className="hidden md:inline-flex lg:hidden items-center space-x-1 px-2 py-1 text-[11px] font-semibold bg-white border border-gray-300 rounded-lg text-gray-800 hover:border-[#ff6600] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Bot className="w-3.5 h-3.5 text-[#ff6600]" />
+              <span>AI Assistant</span>
+            </button>
             <button
               onClick={() => setMobileTab('catalog')}
               className="md:hidden text-xs text-[#ff6600] font-semibold underline"
@@ -908,11 +1094,17 @@ export const SalesPOSView: React.FC = () => {
                         className="bg-gray-50 border border-gray-300 rounded px-1.5 py-0.5 text-gray-800 text-[11px] font-semibold focus:outline-none"
                       >
                         <option value="လက်လီ">လက်လီ ({item.product.retailPrice.toLocaleString()})</option>
-                        <option value="လက်ကား (၅ ထည်)">လက်ကား ၅ထည် ({item.product.wholesalePrice1.toLocaleString()})</option>
-                        <option value="လက်ကား (၁၀ ထည်)">လက်ကား ၁၀ထည် ({item.product.wholesalePrice2.toLocaleString()})</option>
-                        <option value="လက်ကား (၂၀ ထည်)">
-                          လက်ကား ၂၀ထည် ({(item.product.wholesalePrice3 || Math.round(item.product.wholesalePrice2 * 0.95)).toLocaleString()})
-                        </option>
+                        {item.product.wholesalePrice1 > 0 && (
+                          <option value="လက်ကား (၅ ထည်)">လက်ကား ၅ထည် ({item.product.wholesalePrice1.toLocaleString()})</option>
+                        )}
+                        {item.product.wholesalePrice2 > 0 && (
+                          <option value="လက်ကား (၁၀ ထည်)">လက်ကား ၁၀ထည် ({item.product.wholesalePrice2.toLocaleString()})</option>
+                        )}
+                        {(item.product.wholesalePrice3 || 0) > 0 && (
+                          <option value="လက်ကား (၂၀ ထည်)">
+                            လက်ကား ၂၀ထည် ({(item.product.wholesalePrice3 || 0).toLocaleString()})
+                          </option>
+                        )}
                       </select>
                     </div>
                     <span className="font-mono font-bold text-gray-900">
@@ -920,8 +1112,8 @@ export const SalesPOSView: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* Smart Wholesale Suggestion Chip if Qty matches wholesale thresholds */}
-                  {item.qty >= 20 && item.selectedPriceType !== 'လက်ကား (၂၀ ထည်)' && (
+                  {/* Smart Wholesale Suggestion Chip if Qty matches wholesale thresholds and manual price is set */}
+                  {item.qty >= 20 && (item.product.wholesalePrice3 || 0) > 0 && item.selectedPriceType !== 'လက်ကား (၂၀ ထည်)' && (
                     <button
                       type="button"
                       onClick={() => updatePriceType(idx, 'လက်ကား (၂၀ ထည်)')}
@@ -932,7 +1124,7 @@ export const SalesPOSView: React.FC = () => {
                     </button>
                   )}
 
-                  {item.qty >= 10 && item.qty < 20 && item.selectedPriceType !== 'လက်ကား (၁၀ ထည်)' && item.selectedPriceType !== 'လက်ကား (၂၀ ထည်)' && (
+                  {item.qty >= 10 && item.qty < 20 && item.product.wholesalePrice2 > 0 && item.selectedPriceType !== 'လက်ကား (၁၀ ထည်)' && item.selectedPriceType !== 'လက်ကား (၂၀ ထည်)' && (
                     <button
                       type="button"
                       onClick={() => updatePriceType(idx, 'လက်ကား (၁၀ ထည်)')}
@@ -943,7 +1135,7 @@ export const SalesPOSView: React.FC = () => {
                     </button>
                   )}
 
-                  {item.qty >= 5 && item.qty < 10 && item.selectedPriceType === 'လက်လီ' && (
+                  {item.qty >= 5 && item.qty < 10 && item.product.wholesalePrice1 > 0 && item.selectedPriceType === 'လက်လီ' && (
                     <button
                       type="button"
                       onClick={() => updatePriceType(idx, 'လက်ကား (၅ ထည်)')}
@@ -1112,6 +1304,50 @@ export const SalesPOSView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Far-Right Area: AI Assistant Chat Panel */}
+      <div
+        className={`h-full shrink-0 ${
+          mobileTab === 'ai' ? 'flex w-full md:w-96 lg:w-auto' : 'hidden'
+        } ${desktopRightTab === 'ai' ? 'md:flex md:w-96 lg:w-auto' : 'md:hidden'} ${
+          aiPanelOpen ? 'lg:flex' : 'lg:hidden'
+        }`}
+      >
+        <PosAiAssistantPanel
+          products={products}
+          cart={cart}
+          sales={sales}
+          selectedStore={selectedStore}
+          activeStaffName={activeStaff?.name || 'Admin'}
+          shopName={settings.shopName}
+          onApplyCartActions={handleApplyAiCartActions}
+          onConfirmAction={handleConfirmAiAction}
+          onClose={() => {
+            setMobileTab('catalog');
+            setDesktopRightTab('cart');
+            setAiPanelOpen(false);
+          }}
+        />
+      </div>
+
+      {/* Collapsed AI Assistant Rail on Desktop (lg+) */}
+      {!aiPanelOpen && (
+        <div className="hidden lg:flex flex-col items-center py-3 px-1.5 bg-white border-l border-gray-200 shrink-0">
+          <button
+            type="button"
+            id="btn-open-ai-panel"
+            onClick={() => setAiPanelOpen(true)}
+            className="flex flex-col items-center space-y-2 p-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#ff6600] border border-orange-200 cursor-pointer transition-colors"
+            title="AI Assistant ဖွင့်မည်"
+          >
+            <PanelRightOpen className="w-4 h-4" />
+            <Bot className="w-4 h-4" />
+            <span className="text-[10px] font-bold [writing-mode:vertical-rl] tracking-wide">
+              AI Assistant
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Camera Barcode Scanner Simulator Modal */}
       {cameraScannerOpen && (
@@ -1292,10 +1528,14 @@ export const SalesPOSView: React.FC = () => {
                           className="bg-gray-50 border border-gray-200 rounded px-1.5 py-0.5 text-[10px] text-gray-700 focus:outline-none"
                         >
                           <option value="လက်လီ">လက်လီ ({item.product.retailPrice.toLocaleString()} Ks)</option>
-                          <option value="လက်ကား (၅ ထည်)">လက်ကား ၅ ({item.product.wholesalePrice1.toLocaleString()} Ks)</option>
-                          <option value="လက်ကား (၁၀ ထည်)">လက်ကား ၁၀ ({item.product.wholesalePrice2.toLocaleString()} Ks)</option>
-                          {item.product.wholesalePrice3 && (
-                            <option value="လက်ကား (၂၀ ထည်)">လက်ကား ၂၀ ({item.product.wholesalePrice3.toLocaleString()} Ks)</option>
+                          {item.product.wholesalePrice1 > 0 && (
+                            <option value="လက်ကား (၅ ထည်)">လက်ကား ၅ ({item.product.wholesalePrice1.toLocaleString()} Ks)</option>
+                          )}
+                          {item.product.wholesalePrice2 > 0 && (
+                            <option value="လက်ကား (၁၀ ထည်)">လက်ကား ၁၀ ({item.product.wholesalePrice2.toLocaleString()} Ks)</option>
+                          )}
+                          {(item.product.wholesalePrice3 || 0) > 0 && (
+                            <option value="လက်ကား (၂၀ ထည်)">လက်ကား ၂၀ ({(item.product.wholesalePrice3 || 0).toLocaleString()} Ks)</option>
                           )}
                         </select>
 

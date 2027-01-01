@@ -111,19 +111,19 @@ export const CloseShopView: React.FC = () => {
               <h4 className="font-bold text-emerald-800 md:hidden border-b pb-1 text-xs">ဝင်ငွေများ (Inflow)</h4>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">လက်ငင်းအရောင်း:</span>
-                <span className="font-mono font-bold text-gray-900">366,500</span>
+                <span className="font-mono font-bold text-gray-900">{(totalSalesRevenue - creditSalesTotal).toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">အကြွေးအရောင်း:</span>
-                <span className="font-mono font-bold text-gray-900">40,000</span>
+                <span className="font-mono font-bold text-gray-900">{creditSalesTotal.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">Bank ဖြင့်ရောင်းရငွေ:</span>
-                <span className="font-mono font-bold text-gray-900">130,500</span>
+                <span className="font-mono font-bold text-gray-900">{bankSalesTotal.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">Cash ဖြင့်ရောင်းရငွေ:</span>
-                <span className="font-mono font-bold text-gray-900">236,000</span>
+                <span className="font-mono font-bold text-gray-900">{cashSalesTotal.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5 border-t border-gray-200 pt-1 font-semibold">
                 <span className="text-gray-800">စုစုပေါင်း ရောင်းရငွေ:</span>
@@ -131,11 +131,11 @@ export const CloseShopView: React.FC = () => {
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">ဖောက်သည်မှ သွင်းငွေ:</span>
-                <span className="font-mono font-bold text-gray-900">10,000</span>
+                <span className="font-mono font-bold text-gray-900">{customerDebtInflow.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">အခြားဝင်ငွေပေါင်း:</span>
-                <span className="font-mono font-bold text-gray-900">0</span>
+                <span className="font-mono font-bold text-gray-900">{otherIncome.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-1.5 border-t border-gray-300 font-bold text-sm text-gray-900 bg-gray-50 px-2 rounded-xs">
                 <span>စုစုပေါင်း ဝင်ငွေ:</span>
@@ -148,31 +148,31 @@ export const CloseShopView: React.FC = () => {
               <h4 className="font-bold text-red-800 md:hidden border-b pb-1 text-xs">ထွက်ငွေများ (Outflow)</h4>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">လက်ငင်းအဝယ်ပစ္စည်း တန်ဖိုး:</span>
-                <span className="font-mono font-bold text-gray-900">7,000,000</span>
+                <span className="font-mono font-bold text-gray-900">{cashPurchaseValue.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">အကြွေးအဝယ်ပစ္စည်း တန်ဖိုး:</span>
-                <span className="font-mono font-bold text-gray-900">0</span>
+                <span className="font-mono font-bold text-gray-900">{creditPurchaseValue.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">Bank ဖြင့် အဝယ်ပစ္စည်း တန်ဖိုး:</span>
-                <span className="font-mono font-bold text-gray-900">0</span>
+                <span className="font-mono font-bold text-gray-900">{bankPurchaseValue.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5 border-t border-gray-200 pt-1 font-semibold">
                 <span className="text-gray-800">စုစုပေါင်း အဝယ်တန်ဖိုး:</span>
-                <span className="font-mono font-bold text-gray-900">7,000,000</span>
+                <span className="font-mono font-bold text-gray-900">{totalPurchaseValue.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">ကုန်သွင်းသူသို့ ပေးငွေ:</span>
-                <span className="font-mono font-bold text-gray-900">0</span>
+                <span className="font-mono font-bold text-gray-900">{supplierDebtPaid.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">ဖောက်သည်သို့ ပေးငွေ:</span>
-                <span className="font-mono font-bold text-gray-900">0</span>
+                <span className="font-mono font-bold text-gray-900">{customerRefundPaid.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-gray-700">အခြားထွက်ငွေပေါင်း:</span>
-                <span className="font-mono font-bold text-gray-900">12,000,000</span>
+                <span className="font-mono font-bold text-gray-900">{otherExpenses.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center py-1.5 border-t border-gray-300 font-bold text-sm text-gray-900 bg-gray-50 px-2 rounded-xs">
                 <span>စုစုပေါင်း ထွက်ငွေ:</span>
@@ -199,13 +199,13 @@ export const CloseShopView: React.FC = () => {
               <tbody>
                 {staffList.map((st, idx) => {
                   const stCashSales = sales
-                    .filter((s) => s.paymentMethod === 'Cash' && (s.cashierName === st.name || (!s.cashierName && st.name === 'Admin')))
+                    .filter((s) => s.paymentMethod === 'Cash' && (s.cashier === st.name || (!s.cashier && st.name === 'Admin')))
                     .reduce((sum, s) => sum + s.totalAmount, 0);
                   const stBankSales = sales
-                    .filter((s) => s.paymentMethod === 'Bank' && (s.cashierName === st.name || (!s.cashierName && st.name === 'Admin')))
+                    .filter((s) => s.paymentMethod === 'Bank' && (s.cashier === st.name || (!s.cashier && st.name === 'Admin')))
                     .reduce((sum, s) => sum + s.totalAmount, 0);
                   const stCreditSales = sales
-                    .filter((s) => s.paymentMethod === 'Credit' && (s.cashierName === st.name || (!s.cashierName && st.name === 'Admin')))
+                    .filter((s) => s.paymentMethod === 'Credit' && (s.cashier === st.name || (!s.cashier && st.name === 'Admin')))
                     .reduce((sum, s) => sum + s.totalAmount, 0);
                   const stTotal = stCashSales + stBankSales + stCreditSales;
 

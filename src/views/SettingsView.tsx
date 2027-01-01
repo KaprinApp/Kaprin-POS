@@ -1055,7 +1055,10 @@ ON pos_backups
 FOR ALL 
 TO anon 
 USING (true) 
-WITH CHECK (true);`}</pre>
+WITH CHECK (true);
+
+-- 4. Enable Realtime Sync for Multi-Device Live Updates
+ALTER PUBLICATION supabase_realtime ADD TABLE pos_backups;`}</pre>
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-800">
@@ -1084,7 +1087,10 @@ ON pos_backups
 FOR ALL 
 TO anon 
 USING (true) 
-WITH CHECK (true);`;
+WITH CHECK (true);
+
+-- 4. Enable Realtime Sync for Multi-Device Live Updates
+ALTER PUBLICATION supabase_realtime ADD TABLE pos_backups;`;
                     navigator.clipboard.writeText(sql);
                     alert('SQL Schema Copy ကူးယူပြီးပါပြီ!');
                   }}

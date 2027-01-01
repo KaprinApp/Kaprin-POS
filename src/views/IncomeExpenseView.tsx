@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CircleDollarSign, Plus, ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ShortcutInput } from '../components/ShortcutInput';
 
 export const IncomeExpenseView: React.FC = () => {
   const { incomes, expenses, addIncomeRecord, addExpenseRecord, activeStaff } = useApp();
@@ -103,13 +104,19 @@ export const IncomeExpenseView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block font-semibold mb-1">အမျိုးအစား (Category):</label>
-            <input
-              type="text"
-              required
+            <ShortcutInput
+              label="အမျိုးအစား (Category):"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full border border-gray-300 rounded p-1.5 focus:outline-none focus:border-[#ff6600]"
+              onChange={(val) => setCategory(val)}
+              storageKey={formType === 'income' ? 'income_cat' : 'expense_cat'}
+              defaultShortcuts={
+                formType === 'income'
+                  ? ['ကြွေးရငွေ', 'အခြားဝင်ငွေ', 'လက်ကားအရောင်း', 'ရင်းနှီးငွေ', 'General Income']
+                  : ['မီတာခ / ရေဖိုး', 'ဆိုင်သုံးပစ္စည်း', 'လစာ (Staff Salary)', 'ဆိုင်ခန်းခ (Rent)', 'ပို့ဆောင်ခ / ကားခ', 'အစားအသောက်', 'General Expense']
+              }
+              placeholder="Category ရိုက်ပါ..."
+              required
+              inputClassName="p-1.5"
             />
           </div>
 

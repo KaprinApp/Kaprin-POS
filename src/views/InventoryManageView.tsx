@@ -24,6 +24,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { Product, Customer, Supplier, StaffUser } from '../types';
 import { ProductImagePicker } from '../components/ProductImagePicker';
+import { ShortcutInput } from '../components/ShortcutInput';
 
 export const InventoryManageView: React.FC = () => {
   const {
@@ -111,9 +112,9 @@ export const InventoryManageView: React.FC = () => {
       unit: 'ထည်',
       buyPrice: 15000,
       retailPrice: 22000,
-      wholesalePrice1: 20000,
-      wholesalePrice2: 19000,
-      wholesalePrice3: 18000,
+      wholesalePrice1: 0,
+      wholesalePrice2: 0,
+      wholesalePrice3: 0,
       stockQty: 50,
       minStockLevel: 5,
       store: selectedStore,
@@ -132,9 +133,9 @@ export const InventoryManageView: React.FC = () => {
       unit: prod.unit,
       buyPrice: prod.buyPrice,
       retailPrice: prod.retailPrice,
-      wholesalePrice1: prod.wholesalePrice1,
-      wholesalePrice2: prod.wholesalePrice2,
-      wholesalePrice3: prod.wholesalePrice3 || Math.round(prod.wholesalePrice2 * 0.95),
+      wholesalePrice1: prod.wholesalePrice1 || 0,
+      wholesalePrice2: prod.wholesalePrice2 || 0,
+      wholesalePrice3: prod.wholesalePrice3 || 0,
       stockQty: prod.stockQty,
       minStockLevel: prod.minStockLevel || 5,
       store: prod.store,
@@ -524,13 +525,13 @@ export const InventoryManageView: React.FC = () => {
                             {p.retailPrice.toLocaleString()}
                           </td>
                           <td className="p-2.5 border-r border-gray-200 text-right font-mono text-blue-700">
-                            {p.wholesalePrice1.toLocaleString()}
+                            {p.wholesalePrice1 > 0 ? p.wholesalePrice1.toLocaleString() : '-'}
                           </td>
                           <td className="p-2.5 border-r border-gray-200 text-right font-mono text-purple-700">
-                            {p.wholesalePrice2.toLocaleString()}
+                            {p.wholesalePrice2 > 0 ? p.wholesalePrice2.toLocaleString() : '-'}
                           </td>
                           <td className="p-2.5 border-r border-gray-200 text-right font-mono text-emerald-700 font-semibold">
-                            {(p.wholesalePrice3 || Math.round(p.wholesalePrice2 * 0.95)).toLocaleString()}
+                            {(p.wholesalePrice3 || 0) > 0 ? (p.wholesalePrice3 || 0).toLocaleString() : '-'}
                           </td>
 
                           {/* Stock Status Badge Column */}
@@ -762,13 +763,15 @@ export const InventoryManageView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-0.5">အမျိုးအစား (Category):</label>
-                  <input
-                    type="text"
-                    required
+                  <ShortcutInput
+                    label="အမျိုးအစား (Category):"
                     value={productForm.category}
-                    onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
-                    className="w-full border border-gray-300 rounded p-1.5 focus:outline-none focus:border-[#ff6600]"
+                    onChange={(val) => setProductForm({ ...productForm, category: val })}
+                    storageKey="category"
+                    defaultShortcuts={['SHIRT', 'T-SHIRT', 'PANTS', 'DRESS', 'JACKET', 'SKIRT', 'JEANS', 'HOODIE', 'ACCESSORIES']}
+                    placeholder="Category ရိုက်ပါ..."
+                    required
+                    inputClassName="p-1.5"
                   />
                 </div>
               </div>
@@ -795,13 +798,15 @@ export const InventoryManageView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold mb-0.5">ယူနစ် (Unit):</label>
-                  <input
-                    type="text"
-                    required
+                  <ShortcutInput
+                    label="ယူနစ် (Unit):"
                     value={productForm.unit}
-                    onChange={(e) => setProductForm({ ...productForm, unit: e.target.value })}
-                    className="w-full border border-gray-300 rounded p-1.5 focus:outline-none focus:border-[#ff6600]"
+                    onChange={(val) => setProductForm({ ...productForm, unit: val })}
+                    storageKey="unit"
+                    defaultShortcuts={['ထည်', 'စုံ', 'ခု', 'ထုပ်', 'ကိုက်', 'ဘူး', 'ကတ်']}
+                    placeholder="ယူနစ် ရိုက်ပါ..."
+                    required
+                    inputClassName="p-1.5"
                   />
                 </div>
                 <div>
@@ -839,11 +844,10 @@ export const InventoryManageView: React.FC = () => {
                     <label className="block font-semibold mb-0.5 text-blue-700">လက်ကား (၅ ထည်):</label>
                     <input
                       type="number"
-                      required
                       min="0"
                       value={productForm.wholesalePrice1 === 0 ? '' : productForm.wholesalePrice1}
                       onChange={(e) => setProductForm({ ...productForm, wholesalePrice1: parseCleanNumber(e.target.value) })}
-                      placeholder="0"
+                      placeholder="စိတ်ကြိုက်ထည့်ပါ"
                       className="w-full border border-gray-300 rounded p-1.5 font-mono bg-white focus:outline-none focus:border-[#ff6600]"
                     />
                   </div>
@@ -851,11 +855,10 @@ export const InventoryManageView: React.FC = () => {
                     <label className="block font-semibold mb-0.5 text-purple-700">လက်ကား (၁၀ ထည်):</label>
                     <input
                       type="number"
-                      required
                       min="0"
                       value={productForm.wholesalePrice2 === 0 ? '' : productForm.wholesalePrice2}
                       onChange={(e) => setProductForm({ ...productForm, wholesalePrice2: parseCleanNumber(e.target.value) })}
-                      placeholder="0"
+                      placeholder="စိတ်ကြိုက်ထည့်ပါ"
                       className="w-full border border-gray-300 rounded p-1.5 font-mono bg-white focus:outline-none focus:border-[#ff6600]"
                     />
                   </div>
@@ -863,11 +866,10 @@ export const InventoryManageView: React.FC = () => {
                     <label className="block font-semibold mb-0.5 text-emerald-700">လက်ကား (၂၀ ထည်):</label>
                     <input
                       type="number"
-                      required
                       min="0"
                       value={productForm.wholesalePrice3 === 0 ? '' : (productForm.wholesalePrice3 || '')}
                       onChange={(e) => setProductForm({ ...productForm, wholesalePrice3: parseCleanNumber(e.target.value) })}
-                      placeholder="0"
+                      placeholder="စိတ်ကြိုက်ထည့်ပါ"
                       className="w-full border border-gray-300 rounded p-1.5 font-mono bg-white focus:outline-none focus:border-[#ff6600]"
                     />
                   </div>
@@ -902,19 +904,17 @@ export const InventoryManageView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold mb-0.5">ကုန်သွင်းသူ (Supplier):</label>
-                <select
+                <ShortcutInput
+                  label="ကုန်သွင်းသူ (Supplier):"
+                  subLabel="ကီးဘုတ်ဖြင့် စိတ်ကြိုက်ရိုက်ပါ သို့မဟုတ် ဖြတ်လမ်းမှ ရွေးပါ"
                   value={productForm.supplier}
-                  onChange={(e) => setProductForm({ ...productForm, supplier: e.target.value })}
-                  className="w-full border border-gray-300 rounded p-1.5 bg-white focus:outline-none focus:border-[#ff6600]"
-                >
-                  <option value="">-- ကုန်သွင်းသူ ရွေးချယ်ပါ --</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setProductForm({ ...productForm, supplier: val })}
+                  storageKey="supplier"
+                  defaultShortcuts={['Royal Supply', 'Fashion Direct', 'BKK Wholesale', 'China Direct', 'Local Wholesale']}
+                  extraShortcuts={suppliers.map((s) => s.name)}
+                  placeholder="ကုန်သွင်းသူအမည် ရိုက်ပါ..."
+                  inputClassName="p-1.5"
+                />
               </div>
 
               <div className="flex justify-end space-x-2 pt-3 border-t">
