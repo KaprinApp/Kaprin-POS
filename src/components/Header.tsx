@@ -23,6 +23,8 @@ export const Header: React.FC<HeaderProps> = ({
     reportSubTab,
     sales,
     purchases,
+    incomes,
+    expenses,
     activeStaff,
     setIsStaffModalOpen,
     setIsHelpModalOpen,
@@ -78,8 +80,12 @@ export const Header: React.FC<HeaderProps> = ({
       calculatedQty = calculatedQty ?? q;
       calculatedTotal = calculatedTotal ?? t;
     } else if (currentTab === 'close_shop') {
-      const totalIncome = 376500;
-      const totalExpense = 19000000;
+      const creditSalesTotal = sales
+        .filter((s) => s.paymentMethod === 'Credit')
+        .reduce((sum, s) => sum + s.totalAmount, 0);
+      const totalSalesRevenue = sales.reduce((sum, s) => sum + s.totalAmount, 0);
+      const totalIncome = totalSalesRevenue - creditSalesTotal + incomes.reduce((sum, i) => sum + i.amount, 0);
+      const totalExpense = purchases.reduce((sum, p) => sum + p.totalAmount, 0) + expenses.reduce((sum, e) => sum + e.amount, 0);
       calculatedQty = calculatedQty ?? 0;
       calculatedTotal = calculatedTotal ?? (totalIncome - totalExpense);
     } else {
